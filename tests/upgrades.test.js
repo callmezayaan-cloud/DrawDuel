@@ -102,7 +102,9 @@ test('online activity separates real visitors, private rooms and computer player
   const privateRoom=await call('create',{name:'PrivateName'});
   const quick=await call('quick',{name:'PublicName'});
   const privateId=crypto.randomUUID(),publicId=crypto.randomUUID();
-  await call('online/heartbeat',{visitorId:privateId,code:privateRoom.code},privateRoom.token);
+  const heartbeat=await call('online/heartbeat',{visitorId:privateId,code:privateRoom.code},privateRoom.token);
+  assert.match(heartbeat.publicId,/^DD-[A-F0-9]{10}$/);
+  assert.equal((await call('online/heartbeat',{visitorId:privateId,code:privateRoom.code},privateRoom.token)).publicId,heartbeat.publicId);
   await call('online/heartbeat',{visitorId:publicId,code:quick.code},quick.token);
   const originalNow=Date.now;let now=originalNow();
   try{
@@ -113,6 +115,16 @@ test('online activity separates real visitors, private rooms and computer player
     assert.equal(list.playerCount,2);assert.equal(list.anonymous,1);
     assert.deepEqual(list.players,['PublicName']);assert.equal(list.computerCount,3);
     assert.ok(!JSON.stringify(list).includes('PrivateName'));
+    assert.ok(list.entries.some(e=>e.name===null&&e.publicId===heartbeat.publicId));
+    assert.ok(list.computerEntries.every(e=>/^DD-[A-F0-9]{10}$/.test(e.publicId)));
+    for(const secret of [privateId,privateRoom.token,privateRoom.code,quick.token])assert.ok(!JSON.stringify(list).includes(secret));
     now+=26000;assert.equal((await call('online')).playerCount,0);
   }finally{Date.now=originalNow;}
+});
+test('sponsor ads can be disabled and require a safe link',async()=>{
+  const request=()=>new Request('https://example.test/api/sponsor');
+  const env={SPONSOR_TEXT:'Art supplies',SPONSOR_URL:'https://example.com/'};
+  assert.equal((await (await worker.fetch(request(),{...env,ADS_ENABLED:'false'})).json()).sponsor,null);
+  assert.equal((await (await worker.fetch(request(),{...env,ADS_ENABLED:'true'})).json()).sponsor.text,'Art supplies');
+  assert.equal((await (await worker.fetch(request(),{...env,SPONSOR_URL:'javascript:alert(1)'})).json()).sponsor,null);
 });
