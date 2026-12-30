@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, extname, sep } from 'node:path';
-import worker, { GameRoom, GameMatchmaker } from '../src/worker.js';
+import worker, { GameRoom, GameMatchmaker, GameLeaderboard } from '../src/worker.js';
 const publicDir=resolve(fileURLToPath(new URL('../public/',import.meta.url)));
 const types={
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -25,7 +25,7 @@ export function makeLocalServer({publicOrigin=''}={}){
           async deleteAlarm(){clearTimeout(timer);},
           async deleteAll(){data.clear();}
         };
-        const room=new GameRoom({storage},{});
+        const room=new GameRoom({storage},env);
         rooms.set(id,{fetch:(input,init)=>room.fetch(input instanceof Request?input:new Request(input,init))});
       }
       return rooms.get(id);
@@ -37,6 +37,12 @@ export function makeLocalServer({publicOrigin=''}={}){
     async put(k,v){matchData.set(k,structuredClone(v));}
   }},env);
   env.MATCHMAKER={idFromName:n=>n,get:()=>({fetch:(input,init)=>matcher.fetch(input instanceof Request?input:new Request(input,init))})};
+  const boardData=new Map();
+  const board=new GameLeaderboard({storage:{
+    async get(k){return structuredClone(boardData.get(k));},
+    async put(k,v){boardData.set(k,structuredClone(v));}
+  }},env);
+  env.LEADERBOARD={idFromName:n=>n,get:()=>({fetch:(input,init)=>board.fetch(input instanceof Request?input:new Request(input,init))})};
   return createServer(async(req,res)=>{
     try{
       const u=new URL(req.url,externalOrigin||'http://'+(req.headers.host||'localhost'));
