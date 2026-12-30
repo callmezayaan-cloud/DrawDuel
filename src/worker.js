@@ -5,6 +5,7 @@ const ROUND_MS=60_000, REVEAL_MS=10_000, GRACE_MS=2_500, TTL=6*60*60*1000;
 const WIDTHS=[.012,.025,.045,.075];
 const MODES=['random','classic','memory','chaos','onecolor','speed'];
 const TWISTS=['memory','chaos','onecolor','speed'];
+const BOT_NAMES=['Alex','Jamie','Taylor','Sam','Jordan','Casey','Robin','Morgan','Avery','Charlie','Riley','Cameron'];
 const randomInt=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
 const duration=g=>g.mode==='speed'?15_000:ROUND_MS;
 const json=(data,status=200)=>new Response(JSON.stringify(data),{
@@ -56,12 +57,18 @@ function beginRound(g,now){
     if(p.bot)p.plan=makeBotPlan(g.art[g.round],randomInt(0xffffffff),g.roundColor);
   }
 }
+function fillQuickSeats(g){
+  const used=new Set(g.players.map(p=>p.name.toLowerCase()));
+  const names=BOT_NAMES.filter(n=>!used.has(n.toLowerCase()));
+  while(g.players.length<4&&names.length){
+    const name=names.splice(randomInt(names.length),1)[0];
+    g.players.push({id:uid(),name,bot:true,total:0,scores:[],strokes:[]});
+  }
+}
 function advance(g,now){
   if(g.phase==='lobby'&&g.quick&&now>=g.quickStartsAt){
-    if(g.players.length===1){
-      for(const name of ['Pixel Bot','Doodle Bot'])g.players.push({id:uid(),name,bot:true,total:0,scores:[],strokes:[]});
-    }
-    g.mode=TWISTS[randomInt(TWISTS.length)];g.art=shuffleArt();g.round=0;
+    fillQuickSeats(g);
+    g.mode=TWISTS[randomInt(TWISTS.length)];g.art=shuffleArt();g.round=0;g.matchId=uid();g.leaderboardSaved=false;
     beginRound(g,now);return true;
   }
   let changed=false;
@@ -90,8 +97,8 @@ function snapshot(g,p,now,includeDraft=false){
     code:g.code,phase:g.phase,round:g.round+1,rounds:5,mode:g.mode||'random',art:g.phase==='lobby'?null:g.art[g.round],
     ends:g.ends,now,hostId:g.hostId,you:p.id,isHost:g.hostId===p.id,quick:!!g.quick,
     quickStartsAt:g.quickStartsAt||0,duration:duration(g),roundColor:g.roundColor||null,
-    players:g.players.map(x=>({id:x.id,name:x.name,bot:!!x.bot,total:x.total,submitted:x.submitted})),
-    results:reveal?g.players.map(x=>({id:x.id,name:x.name,bot:!!x.bot,score:x.scores[g.round]??0,total:x.total,
+    players:g.players.map(x=>({id:x.id,name:x.name,total:x.total,submitted:x.submitted})),
+    results:reveal?g.players.map(x=>({id:x.id,name:x.name,score:x.scores[g.round]??0,total:x.total,
       scores:x.scores,strokes:x.strokes})).sort((a,b)=>b.score-a.score||b.total-a.total):null,
     ...(includeDraft?{draft:p.strokes,rev:p.rev,submitted:p.submitted}:{})
   };
@@ -108,6 +115,9 @@ export default {
       let url;try{url=new URL(env.SPONSOR_URL);}catch{}
       const sponsor=text&&url?.protocol==='https:'&&!url.username&&!url.password?{text,url:url.href}:null;
       return json({sponsor});
+    }
+    if(u.pathname==='/api/leaderboard'&&request.method==='GET'){
+      return env.LEADERBOARD.get(env.LEADERBOARD.idFromName('global')).fetch('https://leaderboard/list');
     }
     if(u.pathname==='/api/create' && request.method==='POST'){
       let body;try{body=await readBody(request);}catch(e){return fail(e.message);}
@@ -172,8 +182,33 @@ export class GameMatchmaker {
   }
 }
 
+// Store completed human scores only. Match IDs make retries safe.
+export class GameLeaderboard {
+  constructor(state,env){this.state=state;this.tail=Promise.resolve();}
+  fetch(request){
+    const run=()=>this.handle(request),result=this.tail.then(run,run);
+    this.tail=result.catch(()=>{});return result;
+  }
+  async handle(request){
+    const store=this.state.storage,entries=(await store.get('entries'))||[];
+    if(new URL(request.url).pathname==='/list'&&request.method==='GET')
+      return json({entries:entries.slice(0,50).map(({name,score,at})=>({name,score,at}))});
+    if(new URL(request.url).pathname!=='/record'||request.method!=='POST')return fail('Not found',404);
+    let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
+    if(typeof b.matchId!=='string'||!Array.isArray(b.players))return fail('Invalid record.');
+    const byId=new Map(entries.map(e=>[e.id,e]));
+    for(const p of b.players.slice(0,8)){
+      const name=cleanName(p.name),id=b.matchId+':'+p.id;
+      if(name&&typeof p.id==='string'&&Number.isInteger(p.total)&&p.total>0&&p.total<=500&&!byId.has(id))
+        byId.set(id,{id,name,score:p.total,at:Date.now()});
+    }
+    const next=[...byId.values()].sort((a,b)=>b.score-a.score||a.at-b.at).slice(0,100);
+    await store.put('entries',next);return json({ok:true});
+  }
+}
+
 export class GameRoom {
-  constructor(state,env){this.state=state;this.tail=Promise.resolve();this.game=undefined;}
+  constructor(state,env){this.state=state;this.env=env;this.tail=Promise.resolve();this.game=undefined;}
   // Serialize mutations, including requests that await storage.
   queue(fn){
     const result=this.tail.then(fn,fn);
@@ -200,12 +235,22 @@ export class GameRoom {
     }
     if(!g)return fail('Room not found or expired.',404);
     if(advance(g,now))await save();
+    if(g.phase==='finished'&&!g.leaderboardSaved&&this.env?.LEADERBOARD){
+      g.matchId ||= uid();
+      try{
+        const board=this.env.LEADERBOARD.get(this.env.LEADERBOARD.idFromName('global'));
+        const res=await board.fetch('https://leaderboard/record',{method:'POST',body:JSON.stringify({
+          matchId:g.matchId,players:g.players.filter(x=>!x.bot).map(({id,name,total})=>({id,name,total}))
+        })});
+        if(res.ok){g.leaderboardSaved=true;await save();}
+      }catch{/* Retry on the next room request. */}
+    }
     if(action==='join'){
       let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
       const name=cleanName(b.name);
       if(!name)return fail('Enter a name.');
       if(g.phase!=='lobby')return fail('This match has already started.',409);
-      if(g.players.length>=8)return fail('This room is full.',409);
+      if(g.players.length>=(g.quick?4:8))return fail('This room is full.',409);
       const p=player(name);g.players.push(p);
       if(g.quick)g.quickStartsAt=Math.min(g.quickStartsAt,now+3000);
       await save();
@@ -228,6 +273,7 @@ export class GameRoom {
       let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
       if(b.mode!==undefined&&!MODES.includes(b.mode))return fail('Invalid game mode.');
       g.quick=false;g.mode=b.mode||'random';g.round=0;g.art=g.mode==='classic'?ART_IDS.slice(0,5):shuffleArt();
+      g.matchId=uid();g.leaderboardSaved=false;
       for(const x of g.players){x.total=0;x.scores=[];}
       beginRound(g,now);await save();
       return json(snapshot(g,p,now,true));
