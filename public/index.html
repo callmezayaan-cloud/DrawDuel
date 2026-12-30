@@ -72,6 +72,10 @@
       <div class="code-box"><span id="lobby-code"></span><button id="copy-code" class="secondary" type="button">Copy code</button></div>
       <div class="subhead"><h2>Players</h2><span id="player-count" class="pill"></span></div>
       <ul id="lobby-players" class="player-list"></ul>
+      <div id="mode-controls"><label for="match-mode">Game mode</label>
+        <select id="match-mode"><option value="random">Random pictures</option><option value="classic">Classic order</option></select>
+      </div>
+      <p id="mode-note" class="muted"></p>
       <div class="actions"><button id="start" class="primary" type="button">Start match →</button><button class="quiet leave" type="button">Leave room</button></div>
       <p id="lobby-note" class="muted"></p>
     </section>
@@ -91,6 +95,10 @@
           <canvas id="drawing" width="640" height="640" aria-label="Drawing canvas. Use a mouse, finger or stylus."></canvas>
           <div class="tool-label">COLOR</div>
           <div id="colors" class="colors" aria-label="Brush color"></div>
+          <div class="tool-row" aria-label="Drawing tool">
+            <button id="brush-tool" class="small" type="button" aria-pressed="true">Brush</button>
+            <button id="fill-tool" class="small" type="button" aria-pressed="false">Fill bucket</button>
+          </div>
           <div class="tool-row">
             <div id="sizes" class="sizes" aria-label="Brush size"></div>
             <button id="undo" class="small" type="button">Undo</button>

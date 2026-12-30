@@ -5,6 +5,7 @@ let session=null,state=null,view='',color=PALETTE[0],width=widths[1];
 let strokes=[],rev=0,pointCount=0,active=null,pointer=null,locked=false;
 let savedRev=-1,sending=false,submitting=false,polling=false,busy=false,offset=0,lastNow=0;
 let paintPending=false,installPrompt=null,epoch=0,renderKey='';
+let tool='brush';
 const storeKey='draw-duel-session-v1';
 function readSession(){try{return JSON.parse(sessionStorage.getItem(storeKey)||'null');}catch{return null;}}
 function saveSession(s){session=s;try{if(s)sessionStorage.setItem(storeKey,JSON.stringify(s));else sessionStorage.removeItem(storeKey);}catch{}}
@@ -53,6 +54,12 @@ function tools(){
   });
 }
 function canDraw(){return state?.phase==='drawing'&&!locked&&!submitting&&Date.now()+offset<state.ends;}
+function selectTool(t){tool=t;for(const name of ['brush','fill']){
+  $(name+'-tool').setAttribute('aria-pressed',String(name===t));
+  $(name+'-tool').classList.toggle('selected',name===t);
+}}
+$('brush-tool').onclick=()=>selectTool('brush');
+$('fill-tool').onclick=()=>selectTool('fill');
 function position(e){
   const r=$('drawing').getBoundingClientRect();
   const clamp=n=>Math.round(Math.max(0,Math.min(1,n))*10000)/10000;
@@ -62,6 +69,9 @@ function changed(){rev++;repaint();}
 function stopPointer(){active=null;pointer=null;}
 $('drawing').addEventListener('pointerdown',e=>{
   if(!canDraw()||pointer!==null||strokes.length>=120||pointCount>=3000)return;
+  if(tool==='fill'){
+    e.preventDefault();strokes.push({color,width,points:[position(e)],fill:true});pointCount++;changed();return;
+  }
   e.preventDefault();pointer=e.pointerId;$('drawing').setPointerCapture(e.pointerId);
   active={color,width,points:[position(e)]};strokes.push(active);pointCount++;changed();
 });
@@ -101,6 +111,8 @@ function renderLobby(){
     li.append(elem('span',p.id===state.hostId?'Host':p.id===state.you?'You':'Ready','pill'));list.append(li);
   }
   $('start').hidden=!state.isHost;
+  $('mode-controls').hidden=!state.isHost;
+  $('mode-note').textContent=state.isHost?'Choose a mode before starting.':'The host chooses the game mode.';
   $('lobby-note').textContent=state.isHost?'Start when everyone is ready. You can also play alone to practice.':'Waiting for the host to start.';
 }
 function renderResults(){
@@ -219,7 +231,7 @@ $('join-form').onsubmit=e=>{e.preventDefault();enter('join');};
 $('code').oninput=()=>{$('code').value=$('code').value.toUpperCase().replace(/[^A-Z2-9]/g,'');};
 async function start(){
   if(busy||!session)return;busy=true;$('start').disabled=$('replay').disabled=true;
-  try{applyState(await api(roomPath('start'),{}));}catch(err){error(err.message);}
+  try{applyState(await api(roomPath('start'),{mode:$('match-mode').value}));}catch(err){error(err.message);}
   finally{busy=false;$('start').disabled=$('replay').disabled=false;}
 }
 $('start').onclick=start;$('replay').onclick=start;

@@ -102,6 +102,21 @@ export function paintArt(ctx,id,size) {
 export function paintStrokes(ctx,strokes,size) {
   for(const s of strokes || []) {
     if(!s.points.length) continue;
+    if(s.fill){
+      const canvas=ctx.canvas, w=canvas.width, h=canvas.height;
+      const image=ctx.getImageData(0,0,w,h), data=image.data;
+      const [x,y]=s.points[0], start=Math.min(h-1,Math.floor(y*h))*w+Math.min(w-1,Math.floor(x*w));
+      const color=parseInt(s.color.slice(1),16), r=color>>16, g=(color>>8)&255, b=color&255;
+      const p=start*4, old=[data[p],data[p+1],data[p+2]];
+      if(old[0]===r&&old[1]===g&&old[2]===b)continue;
+      const seen=new Uint8Array(w*h), queue=new Int32Array(w*h);let head=0,tail=0;
+      const add=i=>{if(seen[i])return;seen[i]=1;const k=i*4;
+        if(Math.abs(data[k]-old[0])+Math.abs(data[k+1]-old[1])+Math.abs(data[k+2]-old[2])<=60)queue[tail++]=i;};
+      add(start);
+      while(head<tail){const i=queue[head++], k=i*4;data[k]=r;data[k+1]=g;data[k+2]=b;data[k+3]=255;
+        const col=i%w;if(col>0)add(i-1);if(col<w-1)add(i+1);if(i>=w)add(i-w);if(i<w*(h-1))add(i+w);}
+      ctx.putImageData(image,0,0);continue;
+    }
     ctx.beginPath();ctx.strokeStyle=s.color;ctx.fillStyle=s.color;
     ctx.lineWidth=s.width*size;ctx.lineCap='round';ctx.lineJoin='round';
     const [x,y]=s.points[0];
@@ -152,7 +167,16 @@ function reference(id) {
 export function scoreDrawing(id,strokes) {
   if(!ART[id])return 0;
   const target=reference(id), drawn=new Uint32Array(RES*RES).fill(whitePixel);
-  for(const s of strokes)pathStroke(drawn,s.points,s.width,rgb(s.color));
+  for(const s of strokes){
+    if(s.fill){
+      const [x,y]=s.points[0], start=Math.min(RES-1,Math.floor(y*RES))*RES+Math.min(RES-1,Math.floor(x*RES));
+      const old=drawn[start], color=rgb(s.color);if(old===color)continue;
+      const queue=new Int32Array(RES*RES);let head=0,tail=0;
+      const add=i=>{if(drawn[i]===old){drawn[i]=color;queue[tail++]=i;}};add(start);
+      while(head<tail){const i=queue[head++], col=i%RES;
+        if(col>0)add(i-1);if(col<RES-1)add(i+1);if(i>=RES)add(i-RES);if(i<RES*(RES-1))add(i+RES);}
+    }else pathStroke(drawn,s.points,s.width,rgb(s.color));
+  }
   let sum=0,union=0;
   for(let i=0;i<target.length;i++){
     const a=target[i],b=drawn[i];
