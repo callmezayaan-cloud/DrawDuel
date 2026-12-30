@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, extname, sep } from 'node:path';
-import worker, { GameRoom, GameMatchmaker, GameLeaderboard } from '../src/worker.js';
+import worker, { GameRoom, GameMatchmaker, GameLeaderboard, GamePresence } from '../src/worker.js';
 const publicDir=resolve(fileURLToPath(new URL('../public/',import.meta.url)));
 const types={
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -43,6 +43,12 @@ export function makeLocalServer({publicOrigin=''}={}){
     async put(k,v){boardData.set(k,structuredClone(v));}
   }},env);
   env.LEADERBOARD={idFromName:n=>n,get:()=>({fetch:(input,init)=>board.fetch(input instanceof Request?input:new Request(input,init))})};
+  const presenceData=new Map();
+  const presence=new GamePresence({storage:{
+    async get(k){return structuredClone(presenceData.get(k));},
+    async put(k,v){presenceData.set(k,structuredClone(v));}
+  }},env);
+  env.PRESENCE={idFromName:n=>n,get:()=>({fetch:(input,init)=>presence.fetch(input instanceof Request?input:new Request(input,init))})};
   return createServer(async(req,res)=>{
     try{
       const u=new URL(req.url,externalOrigin||'http://'+(req.headers.host||'localhost'));
