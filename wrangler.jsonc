@@ -9,8 +9,8 @@
     "run_worker_first": ["/api/*"]
   },
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }, { "name": "MATCHMAKER", "class_name": "GameMatchmaker" }, { "name": "LEADERBOARD", "class_name": "GameLeaderboard" }]
+    "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }, { "name": "MATCHMAKER", "class_name": "GameMatchmaker" }, { "name": "LEADERBOARD", "class_name": "GameLeaderboard" }, { "name": "PRESENCE", "class_name": "GamePresence" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }, { "tag": "v2", "new_sqlite_classes": ["GameMatchmaker"] }, { "tag": "v3", "new_sqlite_classes": ["GameLeaderboard"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }, { "tag": "v2", "new_sqlite_classes": ["GameMatchmaker"] }, { "tag": "v3", "new_sqlite_classes": ["GameLeaderboard"] }, { "tag": "v4", "new_sqlite_classes": ["GamePresence"] }],
   "workers_dev": true
 }
