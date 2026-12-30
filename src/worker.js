@@ -4,6 +4,7 @@ import { makeBotPlan, botProgress } from './bots.js';
 const ROUND_MS=60_000, REVEAL_MS=10_000, GRACE_MS=2_500, TTL=6*60*60*1000;
 const WIDTHS=[.012,.025,.045,.075];
 const MODES=['random','classic','memory','chaos','onecolor','speed'];
+const PRESENCE_TTL=25000;
 const TWISTS=['memory','chaos','onecolor','speed'];
 const BOT_NAMES=['Alex','Jamie','Taylor','Sam','Jordan','Casey','Robin','Morgan','Avery','Charlie','Riley','Cameron'];
 const randomInt=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
@@ -119,6 +120,22 @@ export default {
     if(u.pathname==='/api/leaderboard'&&request.method==='GET'){
       return env.LEADERBOARD.get(env.LEADERBOARD.idFromName('global')).fetch('https://leaderboard/list');
     }
+    if(u.pathname==='/api/online'&&request.method==='GET'){
+      return env.PRESENCE.get(env.PRESENCE.idFromName('global')).fetch('https://presence/list');
+    }
+    if(u.pathname==='/api/online/heartbeat'&&request.method==='POST'){
+      let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
+      if(typeof b.visitorId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(b.visitorId))return fail('Invalid visitor.');
+      let details=null;
+      if(typeof b.code==='string'&&/^[A-Z2-9]{6}$/.test(b.code)&&request.headers.get('authorization')){
+        const room=env.ROOMS.get(env.ROOMS.idFromName(b.code));
+        const res=await room.fetch('https://room/presence',{headers:{authorization:request.headers.get('authorization')}});
+        if(res.ok)details=await res.json();
+      }
+      return env.PRESENCE.get(env.PRESENCE.idFromName('global')).fetch('https://presence/heartbeat',{
+        method:'POST',body:JSON.stringify({visitorId:b.visitorId,details})
+      });
+    }
     if(u.pathname==='/api/create' && request.method==='POST'){
       let body;try{body=await readBody(request);}catch(e){return fail(e.message);}
       for(let i=0;i<5;i++){
@@ -207,6 +224,39 @@ export class GameLeaderboard {
   }
 }
 
+// Visitors expire shortly after their browser stops sending heartbeats.
+export class GamePresence {
+  constructor(state,env){this.state=state;this.tail=Promise.resolve();}
+  fetch(request){
+    const run=()=>this.handle(request),result=this.tail.then(run,run);
+    this.tail=result.catch(()=>{});return result;
+  }
+  async handle(request){
+    const store=this.state.storage,now=Date.now(),all=(await store.get('visitors'))||{};
+    for(const [id,v] of Object.entries(all))if(now-v.seen>PRESENCE_TTL)delete all[id];
+    const path=new URL(request.url).pathname;
+    if(path==='/heartbeat'&&request.method==='POST'){
+      let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
+      if(typeof b.visitorId!=='string'||!/^[-0-9a-f]{36}$/i.test(b.visitorId))return fail('Invalid visitor.');
+      if(!all[b.visitorId]&&Object.keys(all).length>=2000)return fail('Online list is full.',503);
+      all[b.visitorId]={seen:now,details:b.details||null};
+      await store.put('visitors',all);return json({ok:true});
+    }
+    if(path==='/list'&&request.method==='GET'){
+      const names=[],bots=new Map(),people=new Set();let anonymous=0;
+      for(const [visitorId,v] of Object.entries(all)){
+        const person=v.details?.playerId||visitorId;
+        if(people.has(person))continue;people.add(person);
+        if(v.details?.name)names.push(v.details.name);else anonymous++;
+        for(const bot of v.details?.bots||[])bots.set(bot.id,bot.name);
+      }
+      return json({players:names.slice(0,50),anonymous,playerCount:names.length+anonymous,
+        computers:[...bots.values()].slice(0,50),computerCount:bots.size});
+    }
+    return fail('Not found',404);
+  }
+}
+
 export class GameRoom {
   constructor(state,env){this.state=state;this.env=env;this.tail=Promise.resolve();this.game=undefined;}
   // Serialize mutations, including requests that await storage.
@@ -229,7 +279,7 @@ export class GameRoom {
       if(!name || !/^[A-Z2-9]{6}$/.test(b.code))return fail('Enter a name.');
       const p=player(name);
       g={code:b.code,phase:'lobby',round:0,ends:0,hostId:p.id,players:[p],art:[],
-        quick:b.quick===true,quickStartsAt:b.quick===true?now+10000:0};
+        quick:b.quick===true,publicMatch:b.quick===true,quickStartsAt:b.quick===true?now+10000:0};
       await save();await store.setAlarm(now+TTL);
       return json({code:g.code,token:p.token,state:snapshot(g,p,now,true)});
     }
@@ -259,6 +309,8 @@ export class GameRoom {
     const token=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
     const p=g.players.find(x=>x.token===token);
     if(!p)return fail('Session expired. Join or create a room again.',401);
+    if(action==='presence')return json({playerId:p.id,name:g.publicMatch||g.quick?p.name:null,
+      bots:g.phase==='lobby'?[]:g.players.filter(x=>x.bot).map(({id,name})=>({id,name}))});
     if(action==='state')return json(snapshot(g,p,now,u.searchParams.get('draft')==='1'));
     if(action==='leave'){
       g.players=g.players.filter(x=>x.id!==p.id);
