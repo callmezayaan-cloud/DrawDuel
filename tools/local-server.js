@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve, extname, sep } from 'node:path';
-import worker, { GameRoom } from '../src/worker.js';
+import worker, { GameRoom, GameMatchmaker } from '../src/worker.js';
 const publicDir=resolve(fileURLToPath(new URL('../public/',import.meta.url)));
 const types={
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -31,6 +31,12 @@ export function makeLocalServer({publicOrigin=''}={}){
       return rooms.get(id);
     }
   }};
+  const matchData=new Map();
+  const matcher=new GameMatchmaker({storage:{
+    async get(k){return structuredClone(matchData.get(k));},
+    async put(k,v){matchData.set(k,structuredClone(v));}
+  }},env);
+  env.MATCHMAKER={idFromName:n=>n,get:()=>({fetch:(input,init)=>matcher.fetch(input instanceof Request?input:new Request(input,init))})};
   return createServer(async(req,res)=>{
     try{
       const u=new URL(req.url,externalOrigin||'http://'+(req.headers.host||'localhost'));
