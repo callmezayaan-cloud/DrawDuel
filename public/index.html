@@ -72,12 +72,18 @@
       </div>
       <section class="card online-card" aria-labelledby="online-title">
         <div class="section-kicker">LIVE ACTIVITY</div><h2 id="online-title">Online now</h2>
+        <label class="check-option"><input type="checkbox" class="show-public-ids"> Show temporary public IDs</label>
+        <p class="muted small-note own-public-id" hidden></p>
         <div id="home-online-list" class="online-list" aria-live="polite">Loading online players…</div>
-        <p class="muted small-note">Public match nicknames are visible here. Private rooms and visitors appear anonymously.</p>
+        <p class="muted small-note">Public match nicknames are visible here. Private rooms and visitors appear anonymously. IDs are temporary and do not identify accounts.</p>
       </section>
       <aside id="sponsor" class="card sponsor" hidden aria-label="Sponsor advertisement">
         <div class="section-kicker">SPONSORED</div><a id="sponsor-link" target="_blank" rel="sponsored noopener noreferrer"></a>
       </aside>
+      <section class="card ad-settings"><h2>Ad settings</h2>
+        <label class="check-option"><input type="checkbox" id="show-sponsor" checked> Show sponsor messages</label>
+        <p class="muted small-note">Sponsor messages appear only when the game owner has configured one.</p>
+      </section>
     </section>
     <section id="lobby" class="card lobby-card" hidden>
       <div class="section-kicker">WAITING ROOM</div>
@@ -130,6 +136,9 @@
       <h1 class="page-title" id="result-title"></h1>
       <p id="result-note" class="muted"></p>
       <div id="result-cards" class="result-grid"></div>
+      <aside class="card sponsor" id="result-sponsor" hidden aria-label="Sponsor advertisement">
+        <div class="section-kicker">SPONSORED</div><a id="result-sponsor-link" target="_blank" rel="sponsored noopener noreferrer"></a>
+      </aside>
       <section class="card standings"><h2>Standings</h2><ol id="standings"></ol></section>
       <div class="actions"><button id="replay" class="primary" type="button" hidden>Play again →</button><button class="quiet leave" type="button">Leave room</button></div>
     </section>
@@ -138,8 +147,10 @@
   <dialog id="online-dialog" aria-labelledby="online-dialog-title">
     <div class="board-head"><div><div class="section-kicker">LIVE ACTIVITY</div><h2 id="online-dialog-title">Online now</h2></div>
       <button id="close-online" class="quiet" type="button">Close</button></div>
+    <label class="check-option"><input type="checkbox" class="show-public-ids"> Show temporary public IDs</label>
+    <p class="muted small-note own-public-id" hidden></p>
     <div id="dialog-online-list" class="online-list" aria-live="polite">Loading online players…</div>
-    <p class="muted small-note">Public match nicknames are visible here. Private rooms and visitors appear anonymously.</p>
+    <p class="muted small-note">Public match nicknames are visible here. Private rooms and visitors appear anonymously. IDs are temporary and do not identify accounts.</p>
   </dialog>
   <dialog id="leaderboard-dialog" aria-labelledby="leaderboard-title">
     <div class="board-head"><div><div class="section-kicker">GLOBAL RANKINGS</div><h2 id="leaderboard-title">Leaderboard</h2></div>

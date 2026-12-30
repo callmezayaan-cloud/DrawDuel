@@ -271,7 +271,18 @@ $('install').onclick=async()=>{
   else $('install-dialog').showModal();
 };
 $('close-install').onclick=()=>$('install-dialog').close();
-let visitorId,onlineBusy=false;
+let visitorId,onlineBusy=false,myPublicId='',lastOnline=null,showIds=false;
+try{showIds=localStorage.getItem('draw-duel-show-ids')==='true';}catch{}
+function syncIdOptions(){
+  document.querySelectorAll('.show-public-ids').forEach(input=>input.checked=showIds);
+  document.querySelectorAll('.own-public-id').forEach(p=>{
+    p.hidden=!showIds||!myPublicId;p.textContent=myPublicId?'Your temporary ID is '+myPublicId:'';
+  });
+}
+document.querySelectorAll('.show-public-ids').forEach(input=>input.onchange=()=>{
+  showIds=input.checked;try{localStorage.setItem('draw-duel-show-ids',String(showIds));}catch{}
+  syncIdOptions();if(lastOnline)renderOnline(lastOnline);
+});
 try{visitorId=sessionStorage.getItem('draw-duel-visitor');}catch{}
 if(!visitorId){
   visitorId=globalThis.crypto?.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{
@@ -280,6 +291,7 @@ if(!visitorId){
   try{sessionStorage.setItem('draw-duel-visitor',visitorId);}catch{}
 }
 function renderOnline(data){
+  lastOnline=data;syncIdOptions();
   for(const target of [$('home-online-list'),$('dialog-online-list')]){
     target.replaceChildren();
     for(const group of [
@@ -289,10 +301,20 @@ function renderOnline(data){
       const section=elem('section',undefined,'online-group'),head=elem('h3',group.title);
       head.append(elem('span',String(group.count),'pill'));section.append(head);
       const names=elem('div',undefined,'online-names');
-      for(const name of group.names)names.append(elem('span',name,'online-name'));
-      if(group.extra)names.append(elem('span',group.extra,'online-name'));
+      if(showIds&&data.entries&&data.computerEntries){
+        const entries=group.title==='Computer players'?data.computerEntries:data.entries;
+        for(const entry of entries){
+          const chip=elem('span',undefined,'online-name');chip.append(document.createTextNode(entry.name||'Anonymous'));
+          if(entry.publicId)chip.append(document.createTextNode(' · '),elem('span',entry.publicId,'public-id'));
+          names.append(chip);
+        }
+      }else{
+        for(const name of group.names)names.append(elem('span',name,'online-name'));
+        if(group.extra)names.append(elem('span',group.extra,'online-name'));
+      }
       if(!group.count)names.append(elem('span','None online right now.','muted'));
-      if(group.count>group.names.length+(group.extra?data.anonymous:0))names.append(elem('span','More online…','muted'));
+      const displayed=showIds&&data.entries?(group.title==='Computer players'?data.computerEntries.length:data.entries.length):group.names.length+(group.extra?data.anonymous:0);
+      if(group.count>displayed)names.append(elem('span','More online…','muted'));
       section.append(names);target.append(section);
     }
   }
@@ -300,7 +322,8 @@ function renderOnline(data){
 async function updateOnline(){
   if(onlineBusy)return;onlineBusy=true;
   try{
-    await api('online/heartbeat',{visitorId,...(session?{code:session.code}:{})});
+    const heartbeat=await api('online/heartbeat',{visitorId,...(session?{code:session.code}:{})});
+    myPublicId=heartbeat.publicId||'';
     renderOnline(await api('online',undefined,false));
   }catch{
     for(const target of [$('home-online-list'),$('dialog-online-list')])target.textContent='Online activity unavailable. Retrying…';
@@ -335,10 +358,23 @@ document.addEventListener('keydown',e=>{
 });
 sample();tools();show('home');
 // Sponsor banners are optional and do not load third-party scripts or trackers.
+let showSponsor=true,sponsorMessage=null;
+try{showSponsor=localStorage.getItem('draw-duel-show-sponsor')!=='false';}catch{}
+function renderSponsor(){
+  for(const [box,link] of [['sponsor','sponsor-link'],['result-sponsor','result-sponsor-link']]){
+    $(box).hidden=!showSponsor||!sponsorMessage;
+    if(sponsorMessage){$(link).textContent=sponsorMessage.text;$(link).href=sponsorMessage.url;}
+  }
+}
+$('show-sponsor').checked=showSponsor;
+$('show-sponsor').onchange=()=>{
+  showSponsor=$('show-sponsor').checked;try{localStorage.setItem('draw-duel-show-sponsor',String(showSponsor));}catch{}
+  renderSponsor();
+};
 api('sponsor',undefined,false).then(({sponsor})=>{
   if(!sponsor)return;
   const url=new URL(sponsor.url);if(url.protocol!=='https:')return;
-  $('sponsor-link').textContent=sponsor.text;$('sponsor-link').href=url.href;$('sponsor').hidden=false;
+  sponsorMessage={text:sponsor.text,url:url.href};renderSponsor();
 }).catch(()=>{});
 session=readSession();
 if(session?.code&&session?.token)poll(true);else saveSession(null);

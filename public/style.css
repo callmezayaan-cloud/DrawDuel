@@ -24,6 +24,10 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 .board-list li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
 .board-list li strong{flex:1;overflow-wrap:anywhere}.board-rank{color:var(--muted);min-width:28px;font-weight:750}
 .online-card{margin-top:20px;padding:24px 28px}
+.ad-settings{margin-top:20px;padding:20px 28px}.ad-settings h2{margin-bottom:10px}
+.check-option{display:flex;align-items:center;gap:9px;font-size:14px;margin:8px 0 12px;cursor:pointer}
+.check-option input{width:18px;height:18px;accent-color:var(--teal);margin:0}
+.public-id{font-size:11px;color:var(--muted);font-family:ui-monospace,monospace}
 .online-list{display:grid;gap:12px}.online-group{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .online-group h3{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;margin:0 0 8px}
 .online-names{display:flex;flex-wrap:wrap;gap:6px}.online-name{background:#eef2f6;border-radius:20px;padding:5px 10px;font-size:13px;overflow-wrap:anywhere;max-width:100%}
