@@ -1,7 +1,12 @@
 import { ART_IDS, PALETTE, scoreDrawing } from '../public/art.js';
+import { makeBotPlan, botProgress } from './bots.js';
 
 const ROUND_MS=60_000, REVEAL_MS=10_000, GRACE_MS=2_500, TTL=6*60*60*1000;
 const WIDTHS=[.012,.025,.045,.075];
+const MODES=['random','classic','memory','chaos','onecolor','speed'];
+const TWISTS=['memory','chaos','onecolor','speed'];
+const randomInt=n=>crypto.getRandomValues(new Uint32Array(1))[0]%n;
+const duration=g=>g.mode==='speed'?15_000:ROUND_MS;
 const json=(data,status=200)=>new Response(JSON.stringify(data),{
   status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}
 });
@@ -44,14 +49,31 @@ function shuffleArt(){
   return a.slice(0,5);
 }
 function beginRound(g,now){
-  g.phase='drawing';g.ends=now+ROUND_MS;
-  for(const p of g.players){p.strokes=[];p.submitted=false;p.rev=-1;}
+  g.phase='drawing';g.ends=now+duration(g);
+  g.roundColor=g.mode==='onecolor'?PALETTE[1+randomInt(10)]:null;
+  for(const p of g.players){
+    p.strokes=[];p.submitted=false;p.rev=-1;
+    if(p.bot)p.plan=makeBotPlan(g.art[g.round],randomInt(0xffffffff),g.roundColor);
+  }
 }
 function advance(g,now){
+  if(g.phase==='lobby'&&g.quick&&now>=g.quickStartsAt){
+    if(g.players.length===1){
+      for(const name of ['Pixel Bot','Doodle Bot'])g.players.push({id:uid(),name,bot:true,total:0,scores:[],strokes:[]});
+    }
+    g.mode=TWISTS[randomInt(TWISTS.length)];g.art=shuffleArt();g.round=0;
+    beginRound(g,now);return true;
+  }
+  let changed=false;
+  if(g.phase==='drawing'){
+    const fraction=(now-(g.ends-duration(g)))/duration(g);
+    for(const p of g.players)if(p.bot&&p.plan){p.strokes=botProgress(p.plan,fraction);changed=true;}
+  }
   if(g.phase==='drawing' && now>=g.ends+GRACE_MS){
     for(const p of g.players){
-      const score=scoreDrawing(g.art[g.round],p.strokes);
+      const score=scoreDrawing(g.art[g.round],p.strokes,g.roundColor);
       p.scores.push(score);p.total+=score;p.submitted=true;
+      if(p.bot)delete p.plan;
     }
     g.phase='results';g.ends=now+REVEAL_MS;return true;
   }
@@ -60,15 +82,16 @@ function advance(g,now){
     else {g.round++;beginRound(g,now);}
     return true;
   }
-  return false;
+  return changed;
 }
 function snapshot(g,p,now,includeDraft=false){
   const reveal=g.phase==='results'||g.phase==='finished';
   return {
     code:g.code,phase:g.phase,round:g.round+1,rounds:5,mode:g.mode||'random',art:g.phase==='lobby'?null:g.art[g.round],
-    ends:g.ends,now,hostId:g.hostId,you:p.id,isHost:g.hostId===p.id,
-    players:g.players.map(x=>({id:x.id,name:x.name,total:x.total,submitted:x.submitted})),
-    results:reveal?g.players.map(x=>({id:x.id,name:x.name,score:x.scores[g.round]??0,total:x.total,
+    ends:g.ends,now,hostId:g.hostId,you:p.id,isHost:g.hostId===p.id,quick:!!g.quick,
+    quickStartsAt:g.quickStartsAt||0,duration:duration(g),roundColor:g.roundColor||null,
+    players:g.players.map(x=>({id:x.id,name:x.name,bot:!!x.bot,total:x.total,submitted:x.submitted})),
+    results:reveal?g.players.map(x=>({id:x.id,name:x.name,bot:!!x.bot,score:x.scores[g.round]??0,total:x.total,
       scores:x.scores,strokes:x.strokes})).sort((a,b)=>b.score-a.score||b.total-a.total):null,
     ...(includeDraft?{draft:p.strokes,rev:p.rev,submitted:p.submitted}:{})
   };
@@ -95,6 +118,13 @@ export default {
       }
       return fail('Could not create a room. Try again.',503);
     }
+    if(u.pathname==='/api/quick' && request.method==='POST'){
+      let body;try{body=await readBody(request);}catch(e){return fail(e.message);}
+      if(!cleanName(body.name))return fail('Enter a name.');
+      return env.MATCHMAKER.get(env.MATCHMAKER.idFromName('public')).fetch('https://match/quick',{
+        method:'POST',body:JSON.stringify({name:body.name})
+      });
+    }
     if(u.pathname==='/api/join' && request.method==='POST'){
       let body;try{body=await readBody(request);}catch(e){return fail(e.message);}
       const code=String(body.code||'').trim().toUpperCase();
@@ -111,6 +141,36 @@ export default {
     return stub.fetch(new Request('https://room/'+action+u.search,request));
   }
 };
+
+// One public queue coordinates players across rooms on the same deployment.
+export class GameMatchmaker {
+  constructor(state,env){this.state=state;this.env=env;this.tail=Promise.resolve();}
+  fetch(request){
+    const run=()=>this.match(request);
+    const result=this.tail.then(run,run);this.tail=result.catch(()=>{});return result;
+  }
+  async match(request){
+    let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
+    const name=cleanName(b.name);if(!name)return fail('Enter a name.');
+    const rooms=this.env.ROOMS,store=this.state.storage;
+    const call=(code,action,data)=>rooms.get(rooms.idFromName(code)).fetch('https://room/'+action,{
+      method:'POST',body:JSON.stringify({name,code,...data})
+    });
+    const waiting=await store.get('waiting');
+    if(waiting&&waiting.until>Date.now()){
+      const res=await call(waiting.code,'join',{});
+      if(res.ok)return res;
+      if(res.status>=500)return res;
+    }
+    for(let i=0;i<5;i++){
+      const code=roomCode(),res=await call(code,'create',{quick:true});
+      if(res.status===409)continue;
+      if(res.ok)await store.put('waiting',{code,until:Date.now()+10000});
+      return res;
+    }
+    return fail('Could not find a match. Try again.',503);
+  }
+}
 
 export class GameRoom {
   constructor(state,env){this.state=state;this.tail=Promise.resolve();this.game=undefined;}
@@ -133,7 +193,8 @@ export class GameRoom {
       const name=cleanName(b.name);
       if(!name || !/^[A-Z2-9]{6}$/.test(b.code))return fail('Enter a name.');
       const p=player(name);
-      g={code:b.code,phase:'lobby',round:0,ends:0,hostId:p.id,players:[p],art:[]};
+      g={code:b.code,phase:'lobby',round:0,ends:0,hostId:p.id,players:[p],art:[],
+        quick:b.quick===true,quickStartsAt:b.quick===true?now+10000:0};
       await save();await store.setAlarm(now+TTL);
       return json({code:g.code,token:p.token,state:snapshot(g,p,now,true)});
     }
@@ -145,7 +206,9 @@ export class GameRoom {
       if(!name)return fail('Enter a name.');
       if(g.phase!=='lobby')return fail('This match has already started.',409);
       if(g.players.length>=8)return fail('This room is full.',409);
-      const p=player(name);g.players.push(p);await save();
+      const p=player(name);g.players.push(p);
+      if(g.quick)g.quickStartsAt=Math.min(g.quickStartsAt,now+3000);
+      await save();
       return json({code:g.code,token:p.token,state:snapshot(g,p,now,true)});
     }
     const token=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
@@ -154,6 +217,7 @@ export class GameRoom {
     if(action==='state')return json(snapshot(g,p,now,u.searchParams.get('draft')==='1'));
     if(action==='leave'){
       g.players=g.players.filter(x=>x.id!==p.id);
+      if(!g.players.some(x=>!x.bot))g.players=[];
       if(!g.players.length){await store.deleteAlarm();await store.deleteAll();this.game=null;}
       else {if(g.hostId===p.id)g.hostId=g.players[0].id;await save();}
       return json({ok:true});
@@ -162,8 +226,8 @@ export class GameRoom {
       if(p.id!==g.hostId)return fail('Only the host can start.',403);
       if(g.phase!=='lobby' && g.phase!=='finished')return fail('A match is already running.',409);
       let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
-      if(b.mode!==undefined&&!['random','classic'].includes(b.mode))return fail('Invalid game mode.');
-      g.mode=b.mode||'random';g.round=0;g.art=g.mode==='random'?shuffleArt():ART_IDS.slice(0,5);
+      if(b.mode!==undefined&&!MODES.includes(b.mode))return fail('Invalid game mode.');
+      g.quick=false;g.mode=b.mode||'random';g.round=0;g.art=g.mode==='classic'?ART_IDS.slice(0,5):shuffleArt();
       for(const x of g.players){x.total=0;x.scores=[];}
       beginRound(g,now);await save();
       return json(snapshot(g,p,now,true));
@@ -176,6 +240,7 @@ export class GameRoom {
       if(!Number.isSafeInteger(b.rev)||b.rev<0||b.rev>1000000||b.rev<p.rev)return fail('Old drawing revision.',409);
       const strokes=validDrawing(b.strokes);
       if(!strokes)return fail('Invalid drawing.');
+      if(g.mode==='onecolor'&&strokes.some(s=>s.color!==g.roundColor&&s.color!==PALETTE[11]))return fail('Use the round color.');
       p.strokes=strokes;p.rev=b.rev;
       if(action==='submit')p.submitted=true;
       await save();
