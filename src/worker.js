@@ -15,6 +15,8 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{
 const fail=(message,status=400)=>json({error:message},status);
 const cleanName=v=>typeof v==='string'?v.trim().replace(/[\u0000-\u001f\u007f]/g,'').slice(0,18):'';
 const uid=()=>crypto.randomUUID();
+// Display IDs are random and separate from room codes and session credentials.
+const publicId=()=> 'DD-'+uid().replace(/-/g,'').slice(0,10).toUpperCase();
 function roomCode(){
   const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>alphabet[n%alphabet.length]).join('');
@@ -63,7 +65,7 @@ function fillQuickSeats(g){
   const names=BOT_NAMES.filter(n=>!used.has(n.toLowerCase()));
   while(g.players.length<4&&names.length){
     const name=names.splice(randomInt(names.length),1)[0];
-    g.players.push({id:uid(),name,bot:true,total:0,scores:[],strokes:[]});
+    g.players.push({id:uid(),publicId:publicId(),name,bot:true,total:0,scores:[],strokes:[]});
   }
 }
 function advance(g,now){
@@ -114,7 +116,8 @@ export default {
     if(u.pathname==='/api/sponsor' && request.method==='GET'){
       const text=typeof env.SPONSOR_TEXT==='string'?env.SPONSOR_TEXT.trim().slice(0,100):'';
       let url;try{url=new URL(env.SPONSOR_URL);}catch{}
-      const sponsor=text&&url?.protocol==='https:'&&!url.username&&!url.password?{text,url:url.href}:null;
+      const enabled=String(env.ADS_ENABLED??'true').toLowerCase()!=='false';
+      const sponsor=enabled&&text&&url?.protocol==='https:'&&!url.username&&!url.password?{text,url:url.href}:null;
       return json({sponsor});
     }
     if(u.pathname==='/api/leaderboard'&&request.method==='GET'){
@@ -239,19 +242,21 @@ export class GamePresence {
       let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
       if(typeof b.visitorId!=='string'||!/^[-0-9a-f]{36}$/i.test(b.visitorId))return fail('Invalid visitor.');
       if(!all[b.visitorId]&&Object.keys(all).length>=2000)return fail('Online list is full.',503);
-      all[b.visitorId]={seen:now,details:b.details||null};
-      await store.put('visitors',all);return json({ok:true});
+      all[b.visitorId]={seen:now,publicId:all[b.visitorId]?.publicId||publicId(),details:b.details||null};
+      await store.put('visitors',all);return json({ok:true,publicId:all[b.visitorId].publicId});
     }
     if(path==='/list'&&request.method==='GET'){
-      const names=[],bots=new Map(),people=new Set();let anonymous=0;
+      const names=[],bots=new Map(),people=new Set(),entries=[];let anonymous=0;
       for(const [visitorId,v] of Object.entries(all)){
         const person=v.details?.playerId||visitorId;
         if(people.has(person))continue;people.add(person);
+        entries.push({name:v.details?.name||null,publicId:v.publicId});
         if(v.details?.name)names.push(v.details.name);else anonymous++;
-        for(const bot of v.details?.bots||[])bots.set(bot.id,bot.name);
+        for(const bot of v.details?.bots||[])bots.set(bot.id,{name:bot.name,publicId:bot.publicId||null});
       }
       return json({players:names.slice(0,50),anonymous,playerCount:names.length+anonymous,
-        computers:[...bots.values()].slice(0,50),computerCount:bots.size});
+        computers:[...bots.values()].slice(0,50).map(b=>b.name),computerCount:bots.size,
+        entries:entries.slice(0,50),computerEntries:[...bots.values()].slice(0,50)});
     }
     return fail('Not found',404);
   }
@@ -310,7 +315,7 @@ export class GameRoom {
     const p=g.players.find(x=>x.token===token);
     if(!p)return fail('Session expired. Join or create a room again.',401);
     if(action==='presence')return json({playerId:p.id,name:g.publicMatch||g.quick?p.name:null,
-      bots:g.phase==='lobby'?[]:g.players.filter(x=>x.bot).map(({id,name})=>({id,name}))});
+      bots:g.phase==='lobby'?[]:g.players.filter(x=>x.bot).map(({id,name,publicId})=>({id,name,publicId}))});
     if(action==='state')return json(snapshot(g,p,now,u.searchParams.get('draft')==='1'));
     if(action==='leave'){
       g.players=g.players.filter(x=>x.id!==p.id);
