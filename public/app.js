@@ -1,6 +1,8 @@
 import { PALETTE, paintArt, paintStrokes } from './art.js';
 const $=id=>document.getElementById(id);
 const widths=[.012,.025,.045,.075];
+const modeNames={random:'Random pictures',classic:'Classic',memory:'Memory Mode',chaos:'Chaos Mode',onecolor:'One Color',speed:'Speed Round'};
+const modeHelp={memory:'Remember the picture. It disappears after 5 seconds!',chaos:'Your brush size changes as you draw!',onecolor:'Everyone uses the same color this round.',speed:'Draw as fast as you can. You have 15 seconds!'};
 let session=null,state=null,view='',color=PALETTE[0],width=widths[1];
 let strokes=[],rev=0,pointCount=0,active=null,pointer=null,locked=false;
 let savedRev=-1,sending=false,submitting=false,polling=false,busy=false,offset=0,lastNow=0;
@@ -25,7 +27,7 @@ async function api(path,body,auth=true){
 }
 const roomPath=action=>'room/'+session.code+'/'+action;
 function white(canvas){const c=canvas.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,canvas.width,canvas.height);return c;}
-function art(canvas,id){paintArt(white(canvas),id,canvas.width);}
+function art(canvas,id,mono){paintArt(white(canvas),id,canvas.width,mono);}
 function draw(canvas,ss){paintStrokes(white(canvas),ss,canvas.width);}
 function repaint(){
   if(paintPending)return;paintPending=true;
@@ -39,12 +41,14 @@ function sample(){
 function tools(){
   $('colors').replaceChildren();
   PALETTE.forEach((c,i)=>{
+    if(state?.mode==='onecolor'&&state.roundColor&&c!==state.roundColor&&c!=='#ffffff')return;
     const b=elem('button',undefined,'swatch'+(c===color?' selected':''));
     b.type='button';b.style.background=c;b.title=c==='#ffffff'?'White / eraser':'Color '+(i+1);
     b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed',String(c===color));
     b.onclick=()=>{color=c;tools();};$('colors').append(b);
   });
   $('sizes').replaceChildren();
+  $('sizes').hidden=state?.mode==='chaos';
   widths.forEach((w,i)=>{
     const b=elem('button',undefined,'size-btn'+(w===width?' selected':''));
     b.type='button';b.title='Brush size '+(i+1);b.setAttribute('aria-label',b.title);
@@ -73,12 +77,17 @@ $('drawing').addEventListener('pointerdown',e=>{
     e.preventDefault();strokes.push({color,width,points:[position(e)],fill:true});pointCount++;changed();return;
   }
   e.preventDefault();pointer=e.pointerId;$('drawing').setPointerCapture(e.pointerId);
-  active={color,width,points:[position(e)]};strokes.push(active);pointCount++;changed();
+  const w=state?.mode==='chaos'?widths[Math.floor(Math.random()*widths.length)]:width;
+  active={color,width:w,points:[position(e)]};strokes.push(active);pointCount++;changed();
 });
 $('drawing').addEventListener('pointermove',e=>{
   if(e.pointerId!==pointer||!active||!canDraw()||pointCount>=3000)return;
   const p=position(e),q=active.points.at(-1);
   if(Math.hypot(p[0]-q[0],p[1]-q[1])<.003)return;
+  if(state?.mode==='chaos'&&strokes.length<120&&Math.random()<.20){
+    const w=widths[Math.floor(Math.random()*widths.length)];
+    active={color,width:w,points:[q]};strokes.push(active);pointCount++;
+  }
   active.points.push(p);pointCount++;changed();
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])
@@ -108,12 +117,12 @@ function renderLobby(){
   const list=$('lobby-players');list.replaceChildren();
   for(const p of state.players){
     const li=elem('li');li.append(elem('strong',p.name));
-    li.append(elem('span',p.id===state.hostId?'Host':p.id===state.you?'You':'Ready','pill'));list.append(li);
+    li.append(elem('span',p.bot?'Bot':p.id===state.hostId?'Host':p.id===state.you?'You':'Ready','pill'));list.append(li);
   }
-  $('start').hidden=!state.isHost;
-  $('mode-controls').hidden=!state.isHost;
-  $('mode-note').textContent=state.isHost?'Choose a mode before starting.':'The host chooses the game mode.';
-  $('lobby-note').textContent=state.isHost?'Start when everyone is ready. You can also play alone to practice.':'Waiting for the host to start.';
+  $('start').hidden=!state.isHost||state.quick;
+  $('mode-controls').hidden=!state.isHost||state.quick;
+  $('mode-note').textContent=state.quick?'A random special mode will be chosen.':state.isHost?'Choose a mode before starting.':'The host chooses the game mode.';
+  $('lobby-note').textContent=state.quick?'Looking for players. Bots join if nobody is found.':state.isHost?'Start when everyone is ready. You can also play alone to practice.':'Waiting for the host to start.';
 }
 function renderResults(){
   const finished=state.phase==='finished';
@@ -125,12 +134,12 @@ function renderResults(){
   for(const [i,p] of (state.results||[]).entries()){
     const card=elem('article',undefined,'result-card'+(i===0?' winner':''));
     const canvas=elem('canvas');canvas.width=320;canvas.height=320;draw(canvas,p.strokes);
-    card.append(canvas,elem('h3',p.name+(p.id===state.you?' (you)':'')),elem('div',p.score+'%','score'));
+    card.append(canvas,elem('h3',p.name+(p.bot?' (bot)':p.id===state.you?' (you)':'')),elem('div',p.score+'%','score'));
     $('result-cards').append(card);
   }
   $('standings').replaceChildren();
   total.forEach((p,i)=>{
-    const li=elem('li');li.append(elem('strong',(i+1)+'. '+p.name),elem('span',p.total+' pts','pill'));$('standings').append(li);
+    const li=elem('li');li.append(elem('strong',(i+1)+'. '+p.name+(p.bot?' (bot)':'')),elem('span',p.total+' pts','pill'));$('standings').append(li);
   });
   $('replay').hidden=!(finished&&state.isHost);
 }
@@ -143,11 +152,13 @@ function applyState(next){
   else if(next.phase==='drawing'){
     if(key!==oldKey){
       resetDrawing(next.draft||[],next.rev??0,!!next.submitted);
-      art($('reference'),next.art);
+      if(next.mode==='onecolor')color=next.roundColor;
+      tools();art($('reference'),next.art,next.mode==='onecolor'?next.roundColor:null);
     }
     const me=next.players.find(p=>p.id===next.you);
     if(me?.submitted){locked=true;stopPointer();}
-    show('game');$('round-kicker').textContent='ROUND '+next.round+' OF 5';updateTimer();
+    show('game');$('round-kicker').textContent='ROUND '+next.round+' OF 5';
+    $('mode-banner').textContent=modeNames[next.mode]+' · '+(modeHelp[next.mode]||'Copy the reference as closely as you can.');updateTimer();
   }else{
     stopPointer();show('results');
     const k=key+':'+next.players.map(p=>p.id+':'+p.total).join(',');
@@ -157,11 +168,17 @@ function applyState(next){
 }
 function updateTimer(){
   if(!state)return;
+  if(state.phase==='lobby'&&state.quick){
+    const n=Math.max(0,Math.ceil((state.quickStartsAt-(Date.now()+offset))/1000));
+    $('lobby-note').textContent=n?'Match starts in '+n+'s. Bots join if nobody is found.':'Starting match…';return;
+  }
   const left=Math.max(0,state.ends-(Date.now()+offset));
   if(state.phase==='drawing'){
     const seconds=Math.ceil(left/1000);
     $('time').textContent=String(seconds).padStart(2,'0');
-    $('time-bar').style.width=Math.min(100,left/600)+'%';
+    $('time-bar').style.width=Math.min(100,100*left/(state.duration||60000))+'%';
+    const hidden=state.mode==='memory'&&left<=(state.duration||60000)-5000;
+    $('reference').hidden=hidden;$('memory-cover').hidden=!hidden;
     document.querySelector('.timer').classList.toggle('urgent',seconds<=10);
     $('draw-status').textContent=locked?'SUBMITTED':submitting?'SENDING':'DRAW';
     $('submit').disabled=locked||submitting||left<=0;
@@ -219,14 +236,15 @@ async function enter(kind){
   if(!name){$('name').reportValidity();$('name').focus();return;}
   const code=$('code').value.trim().toUpperCase();
   if(kind==='join'&&!/^[A-Z2-9]{6}$/.test(code)){homeError('Enter a six-character room code.');return;}
-  busy=true;$('create').disabled=$('join').disabled=true;
+  busy=true;$('create').disabled=$('join').disabled=$('quick').disabled=true;
   try{
     const data=await api(kind,{name,...(kind==='join'?{code}:{})},false);
     epoch++;lastNow=0;saveSession({code:data.code,token:data.token});applyState(data.state);
   }catch(err){homeError(err.message||'Could not connect.');}
-  finally{busy=false;$('create').disabled=$('join').disabled=false;}
+  finally{busy=false;$('create').disabled=$('join').disabled=$('quick').disabled=false;}
 }
 $('room-form').onsubmit=e=>{e.preventDefault();enter('create');};
+$('quick').onclick=()=>enter('quick');
 $('join-form').onsubmit=e=>{e.preventDefault();enter('join');};
 $('code').oninput=()=>{$('code').value=$('code').value.toUpperCase().replace(/[^A-Z2-9]/g,'');};
 async function start(){

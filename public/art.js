@@ -87,16 +87,31 @@ export const ART = {
     poly([[38,34],[49,21],[58,35]],yellow),oval(43,49,25,17,orange),
     oval(31,45,4,5,white),oval(30,45,2,3,ink),
     poly([[46,48],[57,43],[54,56]],yellow)
-  ]
+  ],
+  rocket: [poly([[39,60],[50,90],[61,60]],orange),poly([[36,43],[23,63],[37,59]],red),poly([[64,43],[77,63],[63,59]],red),poly([[38,60],[36,37],[41,23],[50,12],[59,23],[64,37],[62,60]],white),oval(50,36,9,9,blue),line([[38,58],[62,58]],red,.025)],
+  umbrella: [line([[50,43],[50,75],[45,82],[38,82],[34,76]],brown,.025),poly([[15,48],[20,34],[32,23],[50,18],[68,23],[80,34],[85,48],[72,44],[61,49],[50,44],[39,49],[28,44]],purple),line([[50,19],[39,31],[37,45]],pink),line([[50,19],[61,31],[63,45]],pink)],
+  apple: [poly([[50,32],[38,25],[25,31],[20,44],[24,63],[35,79],[44,81],[50,77],[56,81],[65,79],[76,63],[80,44],[75,31],[62,25]],red),line([[50,32],[48,20],[52,13]],brown,.025),poly([[51,22],[60,13],[73,14],[65,22]],green)],
+  robot: [line([[50,26],[50,16]],ink),oval(50,14,4,4,red),box(24,27,52,43,gray),box(18,39,6,17,orange),box(76,39,6,17,orange),oval(38,43,6,6,blue),oval(62,43,6,6,blue),box(38,56,24,7,white),box(34,71,12,11,teal),box(54,71,12,11,teal)],
+  pizza: [poly([[24,27],[76,27],[50,85]],yellow),poly([[20,27],[27,19],[50,16],[73,19],[80,27],[76,33],[50,29],[24,33]],brown),oval(40,40,6,6,red),oval(61,39,6,6,red),oval(50,59,6,6,red)],
+  butterfly: [oval(32,35,16,18,blue),oval(68,35,16,18,blue),oval(35,64,13,15,pink),oval(65,64,13,15,pink),oval(50,51,5,23,purple),line([[48,30],[40,19]]),line([[52,30],[60,19]])],
+  lighthouse: [poly([[38,78],[43,33],[57,33],[62,78]],white),poly([[40,55],[59,51],[60,61],[39,66]],red),box(40,25,20,10,yellow),poly([[36,25],[50,15],[64,25]],red),line([[25,79],[75,79]],teal,.025)],
+  balloon: [line([[50,58],[45,68],[53,75],[48,86]],gray),poly([[50,55],[44,64],[56,64]],red),oval(50,35,21,24,red),oval(42,26,5,8,pink)],
+  guitar: [poly([[45,43],[53,42],[71,18],[78,22],[59,48],[62,58],[59,71],[49,79],[37,81],[27,74],[25,61],[30,51],[39,49]],orange),oval(44,61,7,7,brown),line([[44,62],[74,20]],ink,.012),poly([[70,20],[78,12],[85,17],[78,25]],brown)],
+  star: [poly([[50,13],[59,38],[86,39],[65,55],[73,82],[50,66],[27,82],[35,55],[14,39],[41,38]],yellow),oval(43,47,2,3,ink),oval(57,47,2,3,ink),line([[43,56],[50,60],[57,56]])]
 };
 export const ART_IDS = Object.keys(ART);
-export function paintArt(ctx,id,size) {
+export const artColor=(c,mono,isFill=false,hasStroke=false)=>{
+  if(!mono||c===white)return c;
+  if(isFill&&hasStroke&&c!==ink)return white;
+  return mono;
+};
+export function paintArt(ctx,id,size,mono) {
   for (const s of ART[id] || []) {
     ctx.beginPath();
     s.points.forEach(([x,y],i)=>i?ctx.lineTo(x*size,y*size):ctx.moveTo(x*size,y*size));
     if(s.closed) ctx.closePath();
-    if(s.fill){ctx.fillStyle=s.fill;ctx.fill();}
-    if(s.stroke){ctx.strokeStyle=s.stroke;ctx.lineWidth=s.width*size;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();}
+    if(s.fill){ctx.fillStyle=artColor(s.fill,mono,true,!!s.stroke);ctx.fill();}
+    if(s.stroke){ctx.strokeStyle=artColor(s.stroke,mono);ctx.lineWidth=s.width*size;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();}
   }
 }
 export function paintStrokes(ctx,strokes,size) {
@@ -155,18 +170,19 @@ function fillPoly(buf,points,color) {
     }
   }
 }
-function reference(id) {
-  if(referenceCache.has(id))return referenceCache.get(id);
+function reference(id,mono) {
+  const key=id+(mono||'');
+  if(referenceCache.has(key))return referenceCache.get(key);
   const buf=new Uint32Array(RES*RES).fill(whitePixel);
   for(const s of ART[id] || []){
-    if(s.fill)fillPoly(buf,s.points,rgb(s.fill));
-    if(s.stroke)pathStroke(buf,s.points,s.width,rgb(s.stroke),s.closed);
+    if(s.fill)fillPoly(buf,s.points,rgb(artColor(s.fill,mono,true,!!s.stroke)));
+    if(s.stroke)pathStroke(buf,s.points,s.width,rgb(artColor(s.stroke,mono)),s.closed);
   }
-  referenceCache.set(id,buf);return buf;
+  referenceCache.set(key,buf);return buf;
 }
-export function scoreDrawing(id,strokes) {
+export function scoreDrawing(id,strokes,mono) {
   if(!ART[id])return 0;
-  const target=reference(id), drawn=new Uint32Array(RES*RES).fill(whitePixel);
+  const target=reference(id,mono), drawn=new Uint32Array(RES*RES).fill(whitePixel);
   for(const s of strokes){
     if(s.fill){
       const [x,y]=s.points[0], start=Math.min(RES-1,Math.floor(y*RES))*RES+Math.min(RES-1,Math.floor(x*RES));

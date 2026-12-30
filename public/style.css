@@ -5,6 +5,10 @@
 }
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+.quick-button{margin-top:10px}
+.small-note{font-size:12px;margin:7px 0 0}
+.mode-banner{background:#e4f2ed;border:1px solid #b9d9cf;border-radius:10px;padding:10px 14px;color:#155f60;font-weight:650}
+.memory-cover{display:grid;place-items:center;aspect-ratio:1;background:#e7ebf0;border:1px dashed #aab3c0;border-radius:11px;color:var(--muted);text-align:center;padding:16px;font-weight:700}
 body{margin:0;color:var(--ink);background-color:var(--paper);background-image:radial-gradient(#d9d5c8 1px,transparent 1px);background-size:18px 18px;min-height:100vh}
 button,input{font:inherit}
 button{cursor:pointer;border:0;font-weight:700;transition:background .15s,transform .15s}

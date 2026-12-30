@@ -45,6 +45,8 @@
             <label for="name">Your nickname</label>
             <input id="name" maxlength="18" placeholder="Enter a nickname" autocomplete="nickname" required>
             <button class="primary wide" id="create" type="submit">Create room <span aria-hidden="true">→</span></button>
+            <button class="secondary wide quick-button" id="quick" type="button">Quick play online</button>
+            <p class="muted small-note">Match with online players. Bots fill in if nobody joins.</p>
           </form>
           <div class="divider"><span>or join a friend</span></div>
           <form id="join-form" class="join-row">
@@ -76,7 +78,7 @@
       <div class="subhead"><h2>Players</h2><span id="player-count" class="pill"></span></div>
       <ul id="lobby-players" class="player-list"></ul>
       <div id="mode-controls"><label for="match-mode">Game mode</label>
-        <select id="match-mode"><option value="random">Random pictures</option><option value="classic">Classic order</option></select>
+        <select id="match-mode"><option value="random">Random pictures</option><option value="classic">Classic order</option><option value="memory">Memory Mode</option><option value="chaos">Chaos Mode</option><option value="onecolor">One Color</option><option value="speed">Speed Round</option></select>
       </div>
       <p id="mode-note" class="muted"></p>
       <div class="actions"><button id="start" class="primary" type="button">Start match →</button><button class="quiet leave" type="button">Leave room</button></div>
@@ -88,10 +90,12 @@
         <div class="timer" aria-label="Time remaining"><span>TIME LEFT</span><strong id="time">60</strong></div>
       </div>
       <div class="time-track"><div id="time-bar"></div></div>
+      <p id="mode-banner" class="mode-banner" role="status"></p>
       <div class="studio-grid">
         <section class="card canvas-card">
           <div class="canvas-head"><h2>Reference</h2><span class="pill">LOOK</span></div>
           <canvas id="reference" width="640" height="640" aria-label="Reference picture"></canvas>
+          <div id="memory-cover" class="memory-cover" hidden>Picture hidden. Draw from memory!</div>
         </section>
         <section class="card canvas-card">
           <div class="canvas-head"><h2>Your drawing</h2><span id="draw-status" class="pill">DRAW</span></div>
