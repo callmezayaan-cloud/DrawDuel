@@ -23,6 +23,11 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 .board-list{list-style:none;padding:0;margin:12px 0;max-height:48vh;overflow:auto}
 .board-list li{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid var(--line)}
 .board-list li strong{flex:1;overflow-wrap:anywhere}.board-rank{color:var(--muted);min-width:28px;font-weight:750}
+.online-card{margin-top:20px;padding:24px 28px}
+.online-list{display:grid;gap:12px}.online-group{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.online-group h3{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;margin:0 0 8px}
+.online-names{display:flex;flex-wrap:wrap;gap:6px}.online-name{background:#eef2f6;border-radius:20px;padding:5px 10px;font-size:13px;overflow-wrap:anywhere;max-width:100%}
+#online-dialog{width:min(440px,calc(100% - 24px))}
 #leaderboard-dialog{width:min(440px,calc(100% - 24px))}
 .brand{display:flex;align-items:center;gap:10px;font-size:25px;font-weight:850;letter-spacing:-1.5px}
 .brand-icon{width:40px;height:40px;display:grid;place-items:center;background:#2a3852;border:1px solid #52617b;border-radius:12px}
@@ -121,6 +126,7 @@ dialog::backdrop{background:#17233b66}
 dialog p{color:var(--muted);line-height:1.45}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:720px){
+  .online-card{padding:18px 16px}
   .topbar{position:sticky;top:0;z-index:5}
   .header-actions kbd{display:none}.header-actions{gap:5px}.header-actions .quiet{padding:8px;font-size:12px}
   .brand{gap:5px;font-size:21px}.brand-icon{width:30px;height:30px}.brand-icon svg{width:26px;height:26px}
@@ -138,6 +144,7 @@ dialog p{color:var(--muted);line-height:1.45}
   .game-head .page-title{font-size:32px}
   .swatch{width:27px;height:27px}
 }
+@media(max-width:380px){.top-inner{padding:8px}.brand-icon{display:none}.header-actions .quiet{padding:7px 5px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;scroll-behavior:auto!important}}
 #match-mode{display:block;margin:8px 0;padding:10px 14px;border:1px solid #aebaca;border-radius:10px;background:#fff;color:#17233b;font:inherit}
 #brush-tool.selected,#fill-tool.selected{background:#d9efec;border-color:#087b7c;color:#075e61}

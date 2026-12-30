@@ -21,6 +21,7 @@
         <span>Draw<span class="brand-accent">Duel</span></span>
       </div>
       <div class="header-actions">
+        <button id="open-online" class="quiet" type="button" aria-haspopup="dialog">Online</button>
         <button id="open-leaderboard" class="quiet" type="button" aria-haspopup="dialog">Leaderboard <kbd>Tab</kbd></button>
         <button id="install" class="quiet" type="button">Install app <span aria-hidden="true">↗</span></button>
       </div>
@@ -69,6 +70,11 @@
           </ol>
         </section>
       </div>
+      <section class="card online-card" aria-labelledby="online-title">
+        <div class="section-kicker">LIVE ACTIVITY</div><h2 id="online-title">Online now</h2>
+        <div id="home-online-list" class="online-list" aria-live="polite">Loading online players…</div>
+        <p class="muted small-note">Public match nicknames are visible here. Private rooms and visitors appear anonymously.</p>
+      </section>
       <aside id="sponsor" class="card sponsor" hidden aria-label="Sponsor advertisement">
         <div class="section-kicker">SPONSORED</div><a id="sponsor-link" target="_blank" rel="sponsored noopener noreferrer"></a>
       </aside>
@@ -129,6 +135,12 @@
     </section>
     <p id="global-error" class="error" role="alert"></p>
   </main>
+  <dialog id="online-dialog" aria-labelledby="online-dialog-title">
+    <div class="board-head"><div><div class="section-kicker">LIVE ACTIVITY</div><h2 id="online-dialog-title">Online now</h2></div>
+      <button id="close-online" class="quiet" type="button">Close</button></div>
+    <div id="dialog-online-list" class="online-list" aria-live="polite">Loading online players…</div>
+    <p class="muted small-note">Public match nicknames are visible here. Private rooms and visitors appear anonymously.</p>
+  </dialog>
   <dialog id="leaderboard-dialog" aria-labelledby="leaderboard-title">
     <div class="board-head"><div><div class="section-kicker">GLOBAL RANKINGS</div><h2 id="leaderboard-title">Leaderboard</h2></div>
       <button id="close-leaderboard" class="quiet" type="button" aria-label="Close leaderboard">Close</button></div>

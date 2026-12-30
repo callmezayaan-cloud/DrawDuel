@@ -271,6 +271,43 @@ $('install').onclick=async()=>{
   else $('install-dialog').showModal();
 };
 $('close-install').onclick=()=>$('install-dialog').close();
+let visitorId,onlineBusy=false;
+try{visitorId=sessionStorage.getItem('draw-duel-visitor');}catch{}
+if(!visitorId){
+  visitorId=globalThis.crypto?.randomUUID?.()||'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{
+    const r=Math.floor(Math.random()*16);return (c==='x'?r:(r&3)|8).toString(16);
+  });
+  try{sessionStorage.setItem('draw-duel-visitor',visitorId);}catch{}
+}
+function renderOnline(data){
+  for(const target of [$('home-online-list'),$('dialog-online-list')]){
+    target.replaceChildren();
+    for(const group of [
+      {title:'Real players and visitors',count:data.playerCount,names:data.players,extra:data.anonymous?data.anonymous+' anonymous visitor'+(data.anonymous===1?'':'s'):''},
+      {title:'Computer players',count:data.computerCount,names:data.computers,extra:''}
+    ]){
+      const section=elem('section',undefined,'online-group'),head=elem('h3',group.title);
+      head.append(elem('span',String(group.count),'pill'));section.append(head);
+      const names=elem('div',undefined,'online-names');
+      for(const name of group.names)names.append(elem('span',name,'online-name'));
+      if(group.extra)names.append(elem('span',group.extra,'online-name'));
+      if(!group.count)names.append(elem('span','None online right now.','muted'));
+      if(group.count>group.names.length+(group.extra?data.anonymous:0))names.append(elem('span','More online…','muted'));
+      section.append(names);target.append(section);
+    }
+  }
+}
+async function updateOnline(){
+  if(onlineBusy)return;onlineBusy=true;
+  try{
+    await api('online/heartbeat',{visitorId,...(session?{code:session.code}:{})});
+    renderOnline(await api('online',undefined,false));
+  }catch{
+    for(const target of [$('home-online-list'),$('dialog-online-list')])target.textContent='Online activity unavailable. Retrying…';
+  }finally{onlineBusy=false;}
+}
+$('open-online').onclick=()=>{$('online-dialog').showModal();updateOnline();};
+$('close-online').onclick=()=>$('online-dialog').close();
 async function loadLeaderboard(){
   const list=$('board-list'),status=$('board-status');
   list.replaceChildren();status.textContent='Loading rankings…';$('refresh-leaderboard').disabled=true;
@@ -305,6 +342,8 @@ api('sponsor',undefined,false).then(({sponsor})=>{
 }).catch(()=>{});
 session=readSession();
 if(session?.code&&session?.token)poll(true);else saveSession(null);
+updateOnline();setInterval(updateOnline,8000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateOnline();});
 setInterval(()=>poll(),2200);
 setInterval(autosave,4000);
 setInterval(updateTimer,150);
