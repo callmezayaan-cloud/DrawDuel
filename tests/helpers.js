@@ -43,8 +43,10 @@ export async function runIntegration(implementation={worker,GameRoom}){
   assert.equal(joined.status,200);
   const guest=joined.data.token, path=a=>'room/'+code+'/'+a;
   assert.equal((await call(path('start'),{},guest)).status,403);
+  assert.equal((await call(path('start'),{mode:'invalid'},token)).status,400);
   assert.equal((await call(path('state'),undefined,'bad')).status,401);
-  const started=await call(path('start'),{},token);
+  const started=await call(path('start'),{mode:'random'},token);
+  assert.equal(started.data.mode,'random');
   assert.equal(started.data.phase,'drawing');
   assert.equal(started.data.round,1);
   assert.equal(started.data.results,null);
@@ -72,7 +74,8 @@ export async function runIntegration(implementation={worker,GameRoom}){
       r=await call(path('state'),undefined,token);
       assert.equal(r.data.phase,round===5?'finished':'drawing');
     }
-    const replay=await call(path('start'),{},token);
+    const replay=await call(path('start'),{mode:'classic'},token);
+    assert.equal(replay.data.mode,'classic');
     assert.equal(replay.data.phase,'drawing');
     assert.equal(replay.data.round,1);
     assert.equal(replay.data.players[0].total,0);
