@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{GameRoom,GameMatchmaker} from '../src/worker.js';
+import worker,{GameRoom,GameMatchmaker,GameLeaderboard} from '../src/worker.js';
 import {ART_IDS,PALETTE,scoreDrawing} from '../public/art.js';
 import {makeBotPlan,botProgress} from '../src/bots.js';
 
@@ -15,7 +15,9 @@ function environment(){
     return rooms.get(n);
   }}};
   const matcher=wrap(new GameMatchmaker({storage:storage()},env));
-  env.MATCHMAKER={idFromName:n=>n,get:()=>matcher};return env;
+  env.MATCHMAKER={idFromName:n=>n,get:()=>matcher};
+  const board=wrap(new GameLeaderboard({storage:storage()},env));
+  env.LEADERBOARD={idFromName:n=>n,get:()=>board};return env;
 }
 test('new artwork and imperfect, progressive bot drawings',()=>{
   assert.ok(ART_IDS.length>=20);
@@ -23,7 +25,7 @@ test('new artwork and imperfect, progressive bot drawings',()=>{
   assert.notDeepEqual(a,b);assert.equal(botProgress(a,0).length,0);
   assert.ok(botProgress(a,.5).length< a.length);
   assert.deepEqual(botProgress(a,1),a);
-  assert.ok(scoreDrawing('house',a)>0);assert.ok(scoreDrawing('house',a)<100);
+  assert.ok(scoreDrawing('house',a)<50);assert.ok(scoreDrawing('house',b)<50);
 });
 test('special modes, quick matchmaking and solo bots',async()=>{
   const env=environment();
@@ -51,12 +53,39 @@ test('special modes, quick matchmaking and solo bots',async()=>{
     Date.now=()=>now;now+=11000;
     const quickPath=a=>'room/'+first.code+'/'+a;
     let s=(await call(quickPath('state'),undefined,first.token)).data;
-    assert.equal(s.phase,'drawing');assert.equal(s.players.filter(p=>p.bot).length,2);
+    assert.equal(s.phase,'drawing');assert.equal(s.players.length,4);
+    assert.ok(s.players.every(p=>!('bot' in p)));
     now+=s.duration+3000;
     s=(await call(quickPath('state'),undefined,first.token)).data;
-    assert.equal(s.phase,'results');assert.ok(s.results.some(p=>p.bot&&p.strokes.length&&p.score>0));
+    assert.equal(s.phase,'results');assert.ok(s.results.some(p=>p.name!=='Solo'&&p.strokes.length&&p.score>0));
+    assert.ok(s.results.filter(p=>p.name!=='Solo').every(p=>p.score<60));
   }finally{Date.now=originalNow;}
   const one=(await call('quick',{name:'One'})).data;
   const two=(await call('quick',{name:'Two'})).data;
   assert.equal(one.code,two.code);assert.notEqual(one.token,two.token);
+  try{
+    Date.now=()=>now+4000;
+    const s=(await call('room/'+one.code+'/state',undefined,one.token)).data;
+    assert.equal(s.phase,'drawing');assert.equal(s.players.length,4);
+    assert.ok(s.players.some(p=>p.name==='One')&&s.players.some(p=>p.name==='Two'));
+  }finally{Date.now=originalNow;}
+});
+test('leaderboard records completed human matches once',async()=>{
+  const env=environment();
+  const call=async(path,body,token)=>{
+    const r=await worker.fetch(new Request('https://example.test/api/'+path,{
+      method:body===undefined?'GET':'POST',headers:token?{authorization:'Bearer '+token}:{},
+      ...(body===undefined?{}:{body:JSON.stringify(body)})
+    }),env);return await r.json();
+  };
+  const c=await call('create',{name:'Artist'}),path=a=>'room/'+c.code+'/'+a;
+  await call(path('start'),{mode:'classic'},c.token);
+  await call(path('submit'),{round:1,rev:1,strokes:[{color:'#e64b55',width:.025,points:[[.2,.4],[.5,.15],[.85,.44]]}]},c.token);
+  const originalNow=Date.now;let now=originalNow();
+  try{
+    Date.now=()=>now;
+    for(let i=0;i<5;i++){now+=63000;await call(path('state'),undefined,c.token);now+=11000;await call(path('state'),undefined,c.token);}
+    let board=await call('leaderboard');assert.equal(board.entries.length,1);assert.equal(board.entries[0].name,'Artist');
+    await call(path('state'),undefined,c.token);board=await call('leaderboard');assert.equal(board.entries.length,1);
+  }finally{Date.now=originalNow;}
 });
