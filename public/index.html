@@ -20,7 +20,10 @@
         </span>
         <span>Draw<span class="brand-accent">Duel</span></span>
       </div>
-      <button id="install" class="quiet" type="button">Install app <span aria-hidden="true">↗</span></button>
+      <div class="header-actions">
+        <button id="open-leaderboard" class="quiet" type="button" aria-haspopup="dialog">Leaderboard <kbd>Tab</kbd></button>
+        <button id="install" class="quiet" type="button">Install app <span aria-hidden="true">↗</span></button>
+      </div>
     </div>
   </header>
   <main class="shell">
@@ -46,7 +49,7 @@
             <input id="name" maxlength="18" placeholder="Enter a nickname" autocomplete="nickname" required>
             <button class="primary wide" id="create" type="submit">Create room <span aria-hidden="true">→</span></button>
             <button class="secondary wide quick-button" id="quick" type="button">Quick play online</button>
-            <p class="muted small-note">Match with online players. Bots fill in if nobody joins.</p>
+            <p class="muted small-note">Join a public match. Computer-controlled players may fill empty spots.</p>
           </form>
           <div class="divider"><span>or join a friend</span></div>
           <form id="join-form" class="join-row">
@@ -126,6 +129,14 @@
     </section>
     <p id="global-error" class="error" role="alert"></p>
   </main>
+  <dialog id="leaderboard-dialog" aria-labelledby="leaderboard-title">
+    <div class="board-head"><div><div class="section-kicker">GLOBAL RANKINGS</div><h2 id="leaderboard-title">Leaderboard</h2></div>
+      <button id="close-leaderboard" class="quiet" type="button" aria-label="Close leaderboard">Close</button></div>
+    <p class="muted">Top completed matches by player score. Your nickname and score can appear here. Match timers keep running.</p>
+    <p id="board-status" class="muted" role="status"></p>
+    <ol id="board-list" class="board-list"></ol>
+    <button id="refresh-leaderboard" class="secondary" type="button">Refresh</button>
+  </dialog>
   <dialog id="install-dialog">
     <h2>Install Draw Duel</h2>
     <p>On Windows, open this page in Chrome or Edge and use the install icon in the address bar or the browser menu.</p>

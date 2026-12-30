@@ -113,16 +113,16 @@ function resetDrawing(draft=[],r=0,submitted=false){
 }
 function renderLobby(){
   $('lobby-code').textContent=state.code;
-  $('player-count').textContent=state.players.length+' / 8';
+  $('player-count').textContent=state.players.length+' / '+(state.quick?4:8);
   const list=$('lobby-players');list.replaceChildren();
   for(const p of state.players){
     const li=elem('li');li.append(elem('strong',p.name));
-    li.append(elem('span',p.bot?'Bot':p.id===state.hostId?'Host':p.id===state.you?'You':'Ready','pill'));list.append(li);
+    li.append(elem('span',p.id===state.hostId?'Host':p.id===state.you?'You':'Ready','pill'));list.append(li);
   }
   $('start').hidden=!state.isHost||state.quick;
   $('mode-controls').hidden=!state.isHost||state.quick;
   $('mode-note').textContent=state.quick?'A random special mode will be chosen.':state.isHost?'Choose a mode before starting.':'The host chooses the game mode.';
-  $('lobby-note').textContent=state.quick?'Looking for players. Bots join if nobody is found.':state.isHost?'Start when everyone is ready. You can also play alone to practice.':'Waiting for the host to start.';
+  $('lobby-note').textContent=state.quick?'Looking for players…':state.isHost?'Start when everyone is ready. You can also play alone to practice.':'Waiting for the host to start.';
 }
 function renderResults(){
   const finished=state.phase==='finished';
@@ -134,12 +134,12 @@ function renderResults(){
   for(const [i,p] of (state.results||[]).entries()){
     const card=elem('article',undefined,'result-card'+(i===0?' winner':''));
     const canvas=elem('canvas');canvas.width=320;canvas.height=320;draw(canvas,p.strokes);
-    card.append(canvas,elem('h3',p.name+(p.bot?' (bot)':p.id===state.you?' (you)':'')),elem('div',p.score+'%','score'));
+    card.append(canvas,elem('h3',p.name+(p.id===state.you?' (you)':'')),elem('div',p.score+'%','score'));
     $('result-cards').append(card);
   }
   $('standings').replaceChildren();
   total.forEach((p,i)=>{
-    const li=elem('li');li.append(elem('strong',(i+1)+'. '+p.name+(p.bot?' (bot)':'')),elem('span',p.total+' pts','pill'));$('standings').append(li);
+    const li=elem('li');li.append(elem('strong',(i+1)+'. '+p.name),elem('span',p.total+' pts','pill'));$('standings').append(li);
   });
   $('replay').hidden=!(finished&&state.isHost);
 }
@@ -170,7 +170,7 @@ function updateTimer(){
   if(!state)return;
   if(state.phase==='lobby'&&state.quick){
     const n=Math.max(0,Math.ceil((state.quickStartsAt-(Date.now()+offset))/1000));
-    $('lobby-note').textContent=n?'Match starts in '+n+'s. Bots join if nobody is found.':'Starting match…';return;
+    $('lobby-note').textContent=n?'Match starts in '+n+'s.':'Starting match…';return;
   }
   const left=Math.max(0,state.ends-(Date.now()+offset));
   if(state.phase==='drawing'){
@@ -271,6 +271,31 @@ $('install').onclick=async()=>{
   else $('install-dialog').showModal();
 };
 $('close-install').onclick=()=>$('install-dialog').close();
+async function loadLeaderboard(){
+  const list=$('board-list'),status=$('board-status');
+  list.replaceChildren();status.textContent='Loading rankings…';$('refresh-leaderboard').disabled=true;
+  try{
+    const {entries}=await api('leaderboard',undefined,false);
+    status.textContent=entries.length?'':'No completed scores yet. Finish a match to appear here.';
+    entries.forEach((entry,i)=>{
+      const li=elem('li');li.append(elem('span','#'+(i+1),'board-rank'),elem('strong',entry.name),elem('span',entry.score+' pts','pill'));list.append(li);
+    });
+  }catch{status.textContent='Could not load rankings. Try refreshing.';}
+  finally{$('refresh-leaderboard').disabled=false;}
+}
+function openLeaderboard(){
+  const dialog=$('leaderboard-dialog');
+  if(dialog.open||$('install-dialog').open)return;
+  dialog.showModal();loadLeaderboard();
+}
+$('open-leaderboard').onclick=openLeaderboard;
+$('close-leaderboard').onclick=()=>$('leaderboard-dialog').close();
+$('refresh-leaderboard').onclick=loadLeaderboard;
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]'))return;
+  if(e.target instanceof Element&&e.target.closest('input,select,textarea,[contenteditable="true"]'))return;
+  e.preventDefault();openLeaderboard();
+});
 sample();tools();show('home');
 // Sponsor banners are optional and do not load third-party scripts or trackers.
 api('sponsor',undefined,false).then(({sponsor})=>{
