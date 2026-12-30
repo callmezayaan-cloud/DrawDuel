@@ -30,7 +30,8 @@ function validDrawing(strokes) {
       if(!Array.isArray(p)||p.length!==2||!p.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1))return null;
       points.push(p.map(n=>Math.round(n*10000)/10000));
     }
-    result.push({color:s.color,width:s.width,points});
+    if(s.fill!==undefined && (s.fill!==true || points.length!==1))return null;
+    result.push({color:s.color,width:s.width,points,...(s.fill?{fill:true}:{})});
   }
   return result;
 }
@@ -64,7 +65,7 @@ function advance(g,now){
 function snapshot(g,p,now,includeDraft=false){
   const reveal=g.phase==='results'||g.phase==='finished';
   return {
-    code:g.code,phase:g.phase,round:g.round+1,rounds:5,art:g.phase==='lobby'?null:g.art[g.round],
+    code:g.code,phase:g.phase,round:g.round+1,rounds:5,mode:g.mode||'random',art:g.phase==='lobby'?null:g.art[g.round],
     ends:g.ends,now,hostId:g.hostId,you:p.id,isHost:g.hostId===p.id,
     players:g.players.map(x=>({id:x.id,name:x.name,total:x.total,submitted:x.submitted})),
     results:reveal?g.players.map(x=>({id:x.id,name:x.name,score:x.scores[g.round]??0,total:x.total,
@@ -154,7 +155,9 @@ export class GameRoom {
     if(action==='start'){
       if(p.id!==g.hostId)return fail('Only the host can start.',403);
       if(g.phase!=='lobby' && g.phase!=='finished')return fail('A match is already running.',409);
-      g.round=0;g.art=shuffleArt();
+      let b;try{b=await readBody(request);}catch(e){return fail(e.message);}
+      if(b.mode!==undefined&&!['random','classic'].includes(b.mode))return fail('Invalid game mode.');
+      g.mode=b.mode||'random';g.round=0;g.art=g.mode==='random'?shuffleArt():ART_IDS.slice(0,5);
       for(const x of g.players){x.total=0;x.scores=[];}
       beginRound(g,now);await save();
       return json(snapshot(g,p,now,true));
