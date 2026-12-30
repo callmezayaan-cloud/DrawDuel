@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Sitemap: https://draw-duel-arena.onrender.com/sitemap.xml
