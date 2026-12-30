@@ -80,6 +80,12 @@ export default {
     if(request.method!=='GET' && request.method!=='POST')return fail('Method not allowed',405);
     const origin=request.headers.get('origin');
     if(origin && origin!==u.origin)return fail('Invalid origin',403);
+    if(u.pathname==='/api/sponsor' && request.method==='GET'){
+      const text=typeof env.SPONSOR_TEXT==='string'?env.SPONSOR_TEXT.trim().slice(0,100):'';
+      let url;try{url=new URL(env.SPONSOR_URL);}catch{}
+      const sponsor=text&&url?.protocol==='https:'&&!url.username&&!url.password?{text,url:url.href}:null;
+      return json({sponsor});
+    }
     if(u.pathname==='/api/create' && request.method==='POST'){
       let body;try{body=await readBody(request);}catch(e){return fail(e.message);}
       for(let i=0;i<5;i++){
