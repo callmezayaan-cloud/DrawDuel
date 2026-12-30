@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker,{GameRoom,GameMatchmaker,GameLeaderboard} from '../src/worker.js';
+import worker,{GameRoom,GameMatchmaker,GameLeaderboard,GamePresence} from '../src/worker.js';
 import {ART_IDS,PALETTE,scoreDrawing} from '../public/art.js';
 import {makeBotPlan,botProgress} from '../src/bots.js';
 
@@ -17,7 +17,9 @@ function environment(){
   const matcher=wrap(new GameMatchmaker({storage:storage()},env));
   env.MATCHMAKER={idFromName:n=>n,get:()=>matcher};
   const board=wrap(new GameLeaderboard({storage:storage()},env));
-  env.LEADERBOARD={idFromName:n=>n,get:()=>board};return env;
+  env.LEADERBOARD={idFromName:n=>n,get:()=>board};
+  const presence=wrap(new GamePresence({storage:storage()},env));
+  env.PRESENCE={idFromName:n=>n,get:()=>presence};return env;
 }
 test('new artwork and imperfect, progressive bot drawings',()=>{
   assert.ok(ART_IDS.length>=20);
@@ -87,5 +89,30 @@ test('leaderboard records completed human matches once',async()=>{
     for(let i=0;i<5;i++){now+=63000;await call(path('state'),undefined,c.token);now+=11000;await call(path('state'),undefined,c.token);}
     let board=await call('leaderboard');assert.equal(board.entries.length,1);assert.equal(board.entries[0].name,'Artist');
     await call(path('state'),undefined,c.token);board=await call('leaderboard');assert.equal(board.entries.length,1);
+  }finally{Date.now=originalNow;}
+});
+test('online activity separates real visitors, private rooms and computer players',async()=>{
+  const env=environment();
+  const call=async(path,body,token)=>{
+    const r=await worker.fetch(new Request('https://example.test/api/'+path,{
+      method:body===undefined?'GET':'POST',headers:token?{authorization:'Bearer '+token}:{},
+      ...(body===undefined?{}:{body:JSON.stringify(body)})
+    }),env);return await r.json();
+  };
+  const privateRoom=await call('create',{name:'PrivateName'});
+  const quick=await call('quick',{name:'PublicName'});
+  const privateId=crypto.randomUUID(),publicId=crypto.randomUUID();
+  await call('online/heartbeat',{visitorId:privateId,code:privateRoom.code},privateRoom.token);
+  await call('online/heartbeat',{visitorId:publicId,code:quick.code},quick.token);
+  const originalNow=Date.now;let now=originalNow();
+  try{
+    Date.now=()=>now;now+=11000;
+    await call('online/heartbeat',{visitorId:publicId,code:quick.code},quick.token);
+    await call('online/heartbeat',{visitorId:crypto.randomUUID(),code:quick.code},quick.token);
+    const list=await call('online');
+    assert.equal(list.playerCount,2);assert.equal(list.anonymous,1);
+    assert.deepEqual(list.players,['PublicName']);assert.equal(list.computerCount,3);
+    assert.ok(!JSON.stringify(list).includes('PrivateName'));
+    now+=26000;assert.equal((await call('online')).playerCount,0);
   }finally{Date.now=originalNow;}
 });
