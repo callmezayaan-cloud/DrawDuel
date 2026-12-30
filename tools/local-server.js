@@ -13,7 +13,7 @@ const types={
 export function makeLocalServer({publicOrigin=''}={}){
   const externalOrigin=publicOrigin?new URL(publicOrigin).origin:'';
   const rooms=new Map();
-  const env={ROOMS:{
+  const env={SPONSOR_TEXT:process.env.SPONSOR_TEXT,SPONSOR_URL:process.env.SPONSOR_URL,ROOMS:{
     idFromName:n=>n,
     get(id){
       if(!rooms.has(id)){
