@@ -7,7 +7,7 @@
     "local": "node tools/serve.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test tests/game.test.js tests/proxy.test.js"
+    "test": "node --test tests/game.test.js tests/proxy.test.js tests/upgrades.test.js"
   },
   "devDependencies": {
     "wrangler": "^4.20.0"
