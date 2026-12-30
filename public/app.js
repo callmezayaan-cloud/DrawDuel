@@ -254,6 +254,12 @@ $('install').onclick=async()=>{
 };
 $('close-install').onclick=()=>$('install-dialog').close();
 sample();tools();show('home');
+// Sponsor banners are optional and do not load third-party scripts or trackers.
+api('sponsor',undefined,false).then(({sponsor})=>{
+  if(!sponsor)return;
+  const url=new URL(sponsor.url);if(url.protocol!=='https:')return;
+  $('sponsor-link').textContent=sponsor.text;$('sponsor-link').href=url.href;$('sponsor').hidden=false;
+}).catch(()=>{});
 session=readSession();
 if(session?.code&&session?.token)poll(true);else saveSession(null);
 setInterval(()=>poll(),2200);

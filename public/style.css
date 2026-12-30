@@ -127,3 +127,4 @@ dialog p{color:var(--muted);line-height:1.45}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;scroll-behavior:auto!important}}
 #match-mode{display:block;margin:8px 0;padding:10px 14px;border:1px solid #aebaca;border-radius:10px;background:#fff;color:#17233b;font:inherit}
 #brush-tool.selected,#fill-tool.selected{background:#d9efec;border-color:#087b7c;color:#075e61}
+.sponsor{margin-top:20px}.sponsor a{color:#066469;font-weight:700;text-decoration:underline}
