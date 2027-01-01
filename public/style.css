@@ -6,6 +6,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 .quick-button{margin-top:10px}
+.site-credit{padding:16px 20px 24px;text-align:center;color:var(--muted);font-size:14px}
 .guide-link{margin:16px 0}.guide-link a{color:var(--teal-dark);font-weight:700}
 .guide{max-width:820px}.guide-card{padding:clamp(20px,4vw,38px);line-height:1.6}
 .guide-card h2{margin:24px 0 8px}.guide-card li{margin:5px 0}

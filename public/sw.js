@@ -1,4 +1,4 @@
-const CACHE='draw-duel-shell-v8';
+const CACHE='draw-duel-shell-v9';
 const SHELL=['/','/style.css','/app.js','/art.js','/manifest.webmanifest','/icon.svg','/icon-192.png','/icon-512.png'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()));
